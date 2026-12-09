@@ -1,0 +1,184 @@
+# ESPHome config for the WS2812 snowflake (103 LEDs) on a Seeed XIAO ESP32-S3, data on D4.
+# Shows up in Home Assistant as a light with colour, brightness and effects, plus a brightness
+# slider, an effect selector, a "next effect" button and an auto-cycle switch. The same controls are
+# on the device's own web page (http://snowflake.local), and the XIAO's BOOT button steps through
+# the effects.
+# Needs wifi_ssid / wifi_password in secrets.yaml.
+#
+# The LEDs are chained in an order that means nothing visually, so the custom effects below work
+# from where each LED physically sits: LED_MAP[i].r is its distance from the centre (0-81) and
+# LED_MAP[i].a its angle around it (0-255 for one turn). See ../platformio/src/led_map.h.
+
+substitutions:
+  name: snowflake
+  friendly_name: Snowflake
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  includes:
+    - ../platformio/src/led_map.h
+
+esp32:
+  board: seeed_xiao_esp32s3
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  output_power: 8.5dB  # the XIAO's radio does not transmit reliably at full power
+  ap:  # fallback hotspot if the network is unreachable
+
+captive_portal:
+
+web_server:
+  version: 3
+
+# ---- controls --------------------------------------------------------------
+select:
+  - platform: template
+    id: effect
+    name: Effect
+    icon: mdi:snowflake
+    options: [None, Ripple, Pinwheel, Frost, Twinkle]  # None is the plain chosen colour
+    lambda: return id(flake).get_effect_name();        # stays in step with the light itself
+    update_interval: 1s
+    set_action:
+      - light.turn_on:
+          id: flake
+          effect: !lambda return x;
+
+number:
+  - platform: template
+    name: Brightness
+    icon: mdi:brightness-6
+    unit_of_measurement: "%"
+    min_value: 1
+    max_value: 100
+    step: 1
+    mode: slider
+    lambda: return roundf(id(flake).remote_values.get_brightness() * 100);
+    update_interval: 1s
+    set_action:
+      - light.turn_on:
+          id: flake
+          brightness: !lambda return x / 100.0f;
+
+switch:
+  - platform: template
+    id: auto_cycle
+    name: Auto cycle
+    icon: mdi:autorenew
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
+# With auto cycle on, move to the next effect every 20 seconds.
+interval:
+  - interval: 20s
+    then:
+      - if:
+          condition:
+            and:
+              - switch.is_on: auto_cycle
+              - light.is_on: flake
+          then:
+            - select.next: effect
+
+button:
+  - platform: restart
+    name: Restart
+  - platform: template
+    name: Next effect
+    icon: mdi:skip-next
+    on_press:
+      - select.next: effect
+
+# The XIAO's BOOT button also steps through the effects.
+binary_sensor:
+  - platform: gpio
+    name: Button
+    pin:
+      number: GPIO0
+      inverted: true
+      mode: INPUT_PULLUP
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on_off: 40ms
+    on_press:
+      - select.next: effect
+
+# ---- the flake -------------------------------------------------------------
+light:
+  - platform: esp32_rmt_led_strip
+    id: flake
+    name: None  # the light takes the device's name
+    pin: GPIO5  # D4
+    num_leds: 103
+    # The flake's WS2812C-2020 LEDs want shorter pulses than ESPHome's "WS2812" chipset sends
+    # (a 0 bit must stay under 380 ns high). With the stock timings, 0 bits are sometimes read as
+    # 1s, which shows as flicker when the LEDs are off or dim.
+    bit0_high: 300ns
+    bit0_low: 900ns
+    bit1_high: 750ns
+    bit1_low: 600ns
+    reset_high: 0us
+    reset_low: 300us
+    channel_colors: GRB
+    use_dma: true  # keeps the data signal steady while Wi-Fi is busy
+    restore_mode: RESTORE_DEFAULT_ON
+    # Caps every channel at half power: 103 LEDs at full white draw more than USB can supply.
+    # Raise it only with a supply to match.
+    color_correct: [50%, 50%, 50%]
+    effects:
+      # Rings of ice flowing out from the centre, with white crests.
+      - addressable_lambda:
+          name: Ripple
+          update_interval: 16ms
+          lambda: |-
+            float t = (millis() % 5000) / 1000.0f;  // the pattern repeats every 5 s
+            for (int i = 0; i < it.size(); i++) {
+              float w = 0.5f + 0.5f * sinf(6.2832f * (LED_MAP[i].r / 81.0f * 1.5f - t * 0.6f));
+              float crest = w * w * w * 0.6f;
+              it[i] = Color(255 * (0.2f * w + crest * (1 - 0.2f * w)),
+                            255 * (0.08f + 0.62f * w + crest * (0.92f - 0.62f * w)),
+                            255 * (0.35f + 0.65f * w));
+            }
+
+      # A rainbow spiral turning around the centre.
+      - addressable_lambda:
+          name: Pinwheel
+          update_interval: 16ms
+          lambda: |-
+            uint8_t turn = millis() / 16;  // one revolution every 4 s
+            for (int i = 0; i < it.size(); i++)
+              it[i] = ESPHSVColor(LED_MAP[i].a + LED_MAP[i].r - turn, 255, 255);
+
+      # The chosen colour grows from the centre to the tips behind a white edge, then melts back.
+      - addressable_lambda:
+          name: Frost
+          update_interval: 16ms
+          lambda: |-
+            float t = (millis() % 8000) / 1000.0f;            // 8 s per cycle
+            float edge = 0.5f + 0.7f * sinf(6.2832f * t / 8);  // radius the frost has reached
+            for (int i = 0; i < it.size(); i++) {
+              float d = edge - LED_MAP[i].r / 81.0f;            // how far this LED is behind the edge
+              float fill = clamp(d * 8, 0.0f, 1.0f);
+              float white = clamp(1 - fabsf(d) * 8, 0.0f, 1.0f);
+              it[i] = Color(current_color.r * fill + (255 - current_color.r * fill) * white,
+                            current_color.g * fill + (255 - current_color.g * fill) * white,
+                            current_color.b * fill + (255 - current_color.b * fill) * white);
+            }
+
+      # Built-in effects that do not depend on LED order also work well.
+      - addressable_twinkle:
+          name: Twinkle
+          twinkle_probability: 10%
+          progress_interval: 8ms
