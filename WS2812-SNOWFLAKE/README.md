@@ -7,6 +7,8 @@ Three ways to drive the 103-LED snowflake from a Seeed XIAO ESP32-S3:
 - **ESPHome** (`esphome/snowflake.yaml`): a Home Assistant light with colour, brightness and effects.
 - **WLED** (`wled/ledmap.json`): an LED map so WLED's 2D effects follow the flake's shape.
 
+There is also a 3D-printable desk stand in `stand/`.
+
 ## Wiring
 
 | Snowflake | XIAO ESP32-S3 |
@@ -57,3 +59,16 @@ such as ripples and plasma follow the flake's real shape.
 Expect some flicker when the LEDs are off or dim. The flake's WS2812C-2020 LEDs need shorter
 pulses than standard WS2812 timing, and WLED has no setting for that; the standalone firmware and
 the ESPHome config both set the timing explicitly.
+
+## Desk stand
+
+`stand/` has the two parts of a desk stand that holds the flake leaning back slightly, with the XIAO
+hidden in the base:
+
+- `snowflake-stand-base.stl`: the flake's bottom point drops into the cradle. A small sprung nub clicks
+  into the bottom mount hole to hold it. To remove the flake, pull it straight up. The XIAO snaps into
+  the pocket behind the cradle, with its USB-C port facing out of the back.
+- `snowflake-stand-lid.stl`: snaps over the XIAO pocket. The three wires (5V, GND, DIN) run from the
+  pads on the back of the flake through the notch in the lid.
+
+Print both parts flat, as they are oriented in the files, in PLA or PETG. They need no supports.
