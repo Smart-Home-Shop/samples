@@ -1,4 +1,4 @@
-// Minimal WS2812 driver for the ESP32-S3's RMT peripheral.
+// Minimal WS2812 driver for the RMT peripheral of the ESP32-S3 and ESP32-C3.
 // It uses the whole RMT transmit memory and a high-priority interrupt, so that USB or Wi-Fi activity
 // cannot open a gap mid-frame (which the LEDs would latch as a reset, showing garbage further down
 // the chain).

@@ -1,6 +1,9 @@
 // WS2812 snowflake demo: four winter effects that cycle on their own.
 // Press the BOOT button to skip to the next one.
 //
+// Builds for a Seeed XIAO ESP32-S3 wired to the flake's pads (env xiao-s3), or for the Snowflake C3
+// board with the ESP32-C3 on its back (env snowflake-c3, see board_c3.h).
+//
 // The LEDs are wired in one chain that zig-zags around the board, so chain order means nothing
 // visually. Every effect instead works from where each LED physically sits (led_map.h): its
 // distance from the centre and its angle around it.
@@ -8,8 +11,14 @@
 #include "led_map.h"
 #include "ws2812.h"
 
+#ifdef SNOWFLAKE_C3
+#include "board_c3.h"
+const uint8_t LED_PIN = 10;            // C3 board: LED data into the level shifter
+const uint8_t BUTTON_PIN = 9;          // C3 board: BOOT button
+#else
 const uint8_t LED_PIN = D4;            // XIAO pin wired to the snowflake's DIN
 const uint8_t BUTTON_PIN = 0;          // the XIAO's BOOT button
+#endif
 
 // 103 LEDs can draw several amps at full white. Keep this low when powering from USB.
 const float BRIGHTNESS = 0.25f;        // 0-1
@@ -114,13 +123,21 @@ uint8_t toByte(float v, float &error) {
 
 void setup() {
   pinMode(BUTTON_PIN, INPUT_PULLUP);
+#ifdef SNOWFLAKE_C3
+  board::begin();
+  Serial.printf("[board] LED driver: %s\n", strip.begin() ? "ok" : "FAILED");
+#else
   strip.begin();
+#endif
 }
 
 void loop() {
   static uint8_t wire[LED_COUNT * 3];        // the frame as sent: green, red, blue per LED
   static float error[LED_COUNT][3];          // rounding error carried between frames
 
+#ifdef SNOWFLAKE_C3
+  board::poll();
+#endif
   uint32_t now = millis();
   if (buttonPressed() || now - startedAt > EFFECT_MS) {
     previous = current;

@@ -9,6 +9,9 @@ Three ways to drive the 103-LED snowflake from a Seeed XIAO ESP32-S3:
 
 There is also a 3D-printable desk stand in `stand/`.
 
+The standalone firmware also runs on the **Snowflake C3**, the version of the flake with an ESP32-C3
+on its back and its own USB-C socket: see [Snowflake C3 board](#snowflake-c3-board).
+
 ## Wiring
 
 | Snowflake | XIAO ESP32-S3 |
@@ -29,6 +32,25 @@ An effect is a function in `platformio/src/main.cpp` that returns the colour of 
 `radius(led)` and `angle(led)` to place it on the flake, then add the function to `EFFECTS`.
 
 `BRIGHTNESS` is kept low so the flake can run from USB. Raise it only with a supply to match.
+
+## Snowflake C3 board
+
+The Snowflake C3 needs no XIAO and no wiring: plug a USB-C cable into the socket at the top of the
+flake, then from `platformio/`:
+
+    pio run -e snowflake-c3 -t upload
+
+If the upload cannot connect (a brand-new board's chip is blank and keeps resetting), hold BOOT, tap
+RST, release BOOT, and run the upload again.
+
+On this board the LEDs stay dark until firmware turns on the switch that powers them from USB and
+enables the LED data line. `src/board_c3.h` does both, and prints a status line over the USB serial
+port every 2 seconds (`pio device monitor`). Use it as the starting point for your own C3 firmware.
+
+The same brightness limit applies: a computer's USB port supplies only 0.5 A. A 5 V supply on the
+5V/GND pads also works; use either USB power or the pads, not both at once.
+
+The ESPHome and WLED samples are written for the XIAO and do not yet set up the C3 board.
 
 ## ESPHome
 
